@@ -7,7 +7,8 @@
 # and distributed under MIT License.
 
 # Define macros (only works in top-level gitattributes files)
-[attr]lfs               filter=lfs diff=lfs merge=lfs -text
+# Früher Git LFS – Kontingent erschöpft, daher als normale Binärdateien im Repo.
+[attr]lfs               binary
 [attr]unity-json        eol=lf linguist-language=json
 [attr]unity-yaml        merge=unityyamlmerge eol=lf linguist-language=yaml
 # Optionally collapse Unity YAML files on GitHub diffs
@@ -149,4 +150,3 @@ Packages/packages-lock.json linguist-generated
 *.skel.bytes            lfs
 # Exceptions for .asset files such as lightning pre-baking
 LightingData.asset     binary
-* !text !filter !merge !diff
