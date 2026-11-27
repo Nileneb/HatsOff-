@@ -50,6 +50,8 @@ namespace FunArKiller.Hand
         public bool UsingAi => aiInput != null && aiInput.isActiveAndEnabled && aiInput.IsAvailable;
         public float PalmLength => m_PalmLen;
         public bool Calibrated { get; private set; }
+        /// <summary>Aktuelle Hand kommt vom Touchscreen (Debug), nicht aus dem Kamerabild.</summary>
+        public bool FromTouch { get; private set; }
 
         bool m_HadPos;
         float m_PalmLen, m_KnuckleLen;
@@ -217,7 +219,8 @@ namespace FunArKiller.Hand
         HandState ReadState()
         {
             var useTouch = Application.isEditor || allowTouchOnDevice || !UsingAi;
-            if (useTouch && touchInput != null && touchInput.Current.present)
+            FromTouch = useTouch && touchInput != null && touchInput.Current.present;
+            if (FromTouch)
                 return touchInput.Current;
             if (UsingAi)
                 return aiInput.Current;

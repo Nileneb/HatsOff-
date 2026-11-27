@@ -32,6 +32,10 @@ namespace FunArKiller.AR
         [SerializeField, Tooltip("Fläche liegt mehr als so viel (m) unter der Kamera → Boden")] float floorBelowCamera = 1.0f;
         [SerializeField, Tooltip("Fläche liegt mehr als so viel (m) unter der höchsten Fläche → Boden")] float floorGap = 0.3f;
 
+        [Header("Senkrechte Flächen (Tisch-Front / Wand)")]
+        [SerializeField, Tooltip("Senkrechte Fläche gilt als Feldkante, wenn sie so nah (m) an einer Kante liegt")] float borderSnapDistance = 0.15f;
+        [SerializeField, Tooltip("Max. Winkel (°) zwischen Feldkante und senkrechter Fläche")] float borderMaxAngle = 20f;
+
         [SerializeField] Material boardMaterial;
         [SerializeField] Material baseMaterial;
         [SerializeField, Tooltip("Halbtransparenter Rahmen als Platzierungs-Vorschau")] Material previewMaterial;
@@ -61,10 +65,15 @@ namespace FunArKiller.AR
         float m_TableMaxY;
         float m_NextDiagLog;
 
+        readonly Playfield.EdgeKind[] m_EdgeKinds = new Playfield.EdgeKind[4];
+        readonly float[] m_EdgeDepths = new float[4];
+
         void Awake()
         {
             if (arCamera == null)
                 arCamera = Camera.main;
+            // Auch senkrechte Flächen: Tisch-Front (Zarge) und Wände begrenzen das Feld.
+            planeManager.requestedDetectionMode = PlaneDetectionMode.Horizontal | PlaneDetectionMode.Vertical;
         }
 
         public void BeginPlacement()
@@ -188,6 +197,7 @@ namespace FunArKiller.AR
             m_Preview.gameObject.SetActive(false);
 
             Current = Playfield.Create(position, rotation, halfExtents, boardMaterial, baseMaterial);
+            Current.SetEdges(m_EdgeKinds, m_EdgeDepths);
             var anchor = anchorManager != null ? anchorManager.AttachAnchor(plane, new Pose(position, rotation)) : null;
             if (anchor != null)
                 Current.transform.SetParent(anchor.transform, true);
@@ -223,6 +233,7 @@ namespace FunArKiller.AR
             if (grew)
                 Current.Resize(half);
             Current.transform.SetPositionAndRotation(pos, rot);
+            Current.SetEdges(m_EdgeKinds, m_EdgeDepths);
             m_FollowForward = rot * Vector3.forward;
             LastFit = $"{half.x * 200f:F0}×{half.y * 200f:F0} cm";
         }
@@ -281,11 +292,117 @@ namespace FunArKiller.AR
             var forward = candidates[best];
             var swap = best >= 2; // Feld-Z liegt auf der U-Achse
 
-            half = new Vector2(
-                Mathf.Clamp((swap ? ext.y : ext.x) - edgeMargin, minHalfExtent, maxHalfExtent),
-                Mathf.Clamp((swap ? ext.x : ext.y) - edgeMargin, minHalfExtent, maxHalfExtent));
+            var right = Vector3.Cross(up, forward);
+            var hx = (swap ? ext.y : ext.x) - edgeMargin;
+            var hz = (swap ? ext.x : ext.y) - edgeMargin;
+
+            // Kanten als Positionen relativ zur Mitte: [+Z, −Z, +X, −X]; senkrechte Flächen rasten Kanten ein.
+            var edgePos = new[] { hz, -hz, hx, -hx };
+            var dirs = new[] { forward, -forward, right, -right };
+            SnapToVerticalPlanes(pos, up, dirs, edgePos, hx, hz);
+
+            // Größe begrenzen – eingerastete Kanten bleiben dabei stehen ("von dort aus wird skaliert").
+            var cz = AxisFit(ref edgePos[0], ref edgePos[1], m_EdgeKinds[0] != Playfield.EdgeKind.Open, m_EdgeKinds[1] != Playfield.EdgeKind.Open, out var halfZ);
+            var cx = AxisFit(ref edgePos[2], ref edgePos[3], m_EdgeKinds[2] != Playfield.EdgeKind.Open, m_EdgeKinds[3] != Playfield.EdgeKind.Open, out var halfX);
+            pos += forward * cz + right * cx;
+            half = new Vector2(halfX, halfZ);
             rot = Quaternion.LookRotation(forward, up);
-            LastFit = $"{half.x * 200f:F0}×{half.y * 200f:F0} cm";
+            LastFit = $"{half.x * 200f:F0}×{half.y * 200f:F0} cm{EdgeSummary()}";
+        }
+
+        /// <summary>Achse begrenzen: liefert neue Mitte (Versatz) und halbe Länge; eingerastete Kanten haben Vorrang.</summary>
+        float AxisFit(ref float maxEdge, ref float minEdge, bool maxFixed, bool minFixed, out float halfLen)
+        {
+            halfLen = Mathf.Clamp((maxEdge - minEdge) * 0.5f, minHalfExtent, maxHalfExtent);
+            if (maxFixed && !minFixed)
+                return maxEdge - halfLen;
+            if (minFixed && !maxFixed)
+                return minEdge + halfLen;
+            return (maxEdge + minEdge) * 0.5f;
+        }
+
+        /// <summary>
+        /// Senkrechte Flächen parallel und nahe einer Feldkante → Kante auf die Schnittlinie mit der Tischebene setzen.
+        /// Reicht die Fläche nur unter die Platte → Tisch-Front (Klettern), reicht sie darüber → Wand.
+        /// </summary>
+        void SnapToVerticalPlanes(Vector3 pos, Vector3 up, Vector3[] dirs, float[] edgePos, float hx, float hz)
+        {
+            for (var i = 0; i < 4; i++)
+            {
+                m_EdgeKinds[i] = Playfield.EdgeKind.Open;
+                m_EdgeDepths[i] = 0f;
+            }
+            var tableY = Vector3.Dot(pos, up);
+            var cosMax = Mathf.Cos(borderMaxAngle * Mathf.Deg2Rad);
+            var bestDist = new[] { float.MaxValue, float.MaxValue, float.MaxValue, float.MaxValue };
+
+            foreach (var vp in planeManager.trackables)
+            {
+                if (vp.alignment != PlaneAlignment.Vertical || vp.trackingState != TrackingState.Tracking || vp.subsumedBy != null)
+                    continue;
+                var n = Vector3.ProjectOnPlane(vp.transform.up, up);
+                if (n.sqrMagnitude < 0.25f)
+                    continue;
+                n.Normalize();
+
+                // Höhen- und Seitenausdehnung aus dem Umriss (Welt).
+                var b = vp.boundary;
+                if (!b.IsCreated || b.Length < 3)
+                    continue;
+                float minY = float.MaxValue, maxY = float.MinValue;
+                var pts = new Vector3[b.Length];
+                for (var k = 0; k < b.Length; k++)
+                {
+                    pts[k] = vp.transform.TransformPoint(new Vector3(b[k].x, 0f, b[k].y));
+                    var y = Vector3.Dot(pts[k], up);
+                    minY = Mathf.Min(minY, y);
+                    maxY = Mathf.Max(maxY, y);
+                }
+                if (minY > tableY - 0.02f && maxY > tableY + 0.3f)
+                    continue; // hängt nur oben (z. B. Bild an der Wand) – keine Kante
+
+                for (var e = 0; e < 4; e++)
+                {
+                    if (Mathf.Abs(Vector3.Dot(n, dirs[e])) < cosMax)
+                        continue;
+                    var sPos = Vector3.Dot(vp.center - pos, dirs[e]); // Lage der Fläche entlang der Kanten-Normalen
+                    var edge = e % 2 == 0 ? edgePos[e] : -edgePos[e];
+                    var dist = Mathf.Abs(sPos - edge);
+                    if (dist > borderSnapDistance || sPos < 0.05f || dist >= bestDist[e])
+                        continue;
+
+                    // Überlappt die Fläche die Kante seitlich?
+                    var tangent = e < 2 ? dirs[2] : dirs[0];
+                    var span = e < 2 ? hx : hz;
+                    float tMin = float.MaxValue, tMax = float.MinValue;
+                    foreach (var p in pts)
+                    {
+                        var t = Vector3.Dot(p - pos, tangent);
+                        tMin = Mathf.Min(tMin, t);
+                        tMax = Mathf.Max(tMax, t);
+                    }
+                    if (tMax < -span || tMin > span)
+                        continue;
+
+                    bestDist[e] = dist;
+                    edgePos[e] = e % 2 == 0 ? sPos : -sPos;
+                    var isFront = minY < tableY - 0.03f && maxY < tableY + 0.06f;
+                    m_EdgeKinds[e] = isFront ? Playfield.EdgeKind.Climb : Playfield.EdgeKind.Wall;
+                    m_EdgeDepths[e] = isFront ? Mathf.Clamp(tableY - minY, 0.04f, 0.3f) : 0f;
+                }
+            }
+        }
+
+        string EdgeSummary()
+        {
+            var climb = 0;
+            var wall = 0;
+            foreach (var k in m_EdgeKinds)
+            {
+                if (k == Playfield.EdgeKind.Climb) climb++;
+                else if (k == Playfield.EdgeKind.Wall) wall++;
+            }
+            return climb + wall == 0 ? "" : $" | Front {climb}, Wand {wall}";
         }
 
         /// <summary>
@@ -358,7 +475,8 @@ namespace FunArKiller.AR
                 var table = IsTable(p);
                 any |= p.alignment == PlaneAlignment.HorizontalUp;
                 anyTable |= table;
-                SetPlaneVisible(p, m_Placing && table && p.subsumedBy == null);
+                var vertical = p.alignment == PlaneAlignment.Vertical && p.trackingState == TrackingState.Tracking;
+                SetPlaneVisible(p, m_Placing && (table || vertical) && p.subsumedBy == null);
             }
             OnlyFloorFound = any && !anyTable;
         }
@@ -388,7 +506,11 @@ namespace FunArKiller.AR
                     continue;
                 if (IsTable(p)) tables++; else floors++;
             }
-            return $"Planes {PlaneCount} (Tisch {tables}, Boden {floors})";
+            var verticals = 0;
+            foreach (var p in planeManager.trackables)
+                if (p.alignment == PlaneAlignment.Vertical && p.subsumedBy == null)
+                    verticals++;
+            return $"Planes {PlaneCount} (Tisch {tables}, Boden {floors}, senkrecht {verticals})";
         }
 
         void SetPlaneDetection(bool on)

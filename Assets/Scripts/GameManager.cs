@@ -71,9 +71,11 @@ public class GameManager : MonoBehaviour
         {
             case State.Ready:
                 // Erste Welle: Start-Geste = Hand flach aufs Feld → misst gleichzeitig die echte Handgröße.
-                if (Wave == 1 && hand.InField)
+                // Mit laufender Hand-KI startet nur die echte Hand (nicht der Finger auf dem Display, z. B. direkt nach dem Platzieren).
+                var startHand = hand.InField && !(hand.FromTouch && hand.UsingAi && !Application.isEditor);
+                if (Wave == 1 && startHand)
                     hand.SampleFlatHand();
-                m_ReadyHold = hand.InField
+                m_ReadyHold = startHand
                     ? m_ReadyHold + Time.unscaledDeltaTime
                     : Mathf.Max(0f, m_ReadyHold - Time.unscaledDeltaTime * 2f);
                 if (m_ReadyHold >= readyHoldTime)
