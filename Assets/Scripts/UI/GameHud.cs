@@ -192,7 +192,7 @@ namespace FunArKiller.UI
             go.gameObject.AddComponent<Image>().color = new Color(0.05f, 0.05f, 0.1f, 0.92f);
             m_GameOverPanel = go.gameObject;
             m_GameOverText = MakeText("Text", go, 54, TextAlignmentOptions.Center, new Vector2(0, 0.5f), new Vector2(1, 0.95f));
-            m_ReviveButton = MakeButton("Weiterspielen (Video)", go, new Vector2(0.5f, 0.38f), new Vector2(700, 120), game.RequestRevive, k_Accent);
+            m_ReviveButton = MakeButton(FunArKiller.Ads.AdsManager.AdFree ? "Weiterspielen" : "Weiterspielen (Video)", go, new Vector2(0.5f, 0.38f), new Vector2(700, 120), game.RequestRevive, k_Accent);
             MakeButton("Neues Spiel", go, new Vector2(0.5f, 0.22f), new Vector2(700, 110), game.Restart, new Color(0.25f, 0.25f, 0.35f));
             MakeButton("Neu platzieren", go, new Vector2(0.5f, 0.08f), new Vector2(700, 100), game.Replace, new Color(0.18f, 0.18f, 0.25f));
         }

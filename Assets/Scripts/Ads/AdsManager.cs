@@ -18,7 +18,14 @@ namespace FunArKiller.Ads
         [SerializeField] string interstitialId = "ca-app-pub-3940256099942544/1033173712";  // Google-Test-ID
         [SerializeField, Tooltip("Mindestabstand zwischen Interstitials (s)")] float interstitialCooldown = 90f;
 
-        public bool RewardedReady => m_Rewarded != null && m_Rewarded.CanShowAd();
+#if HUTAB_ADFREE
+        /// <summary>Werbefreier Build (Beta-Tester / eigene Geräte): keine Werbung, kein Consent, Revive gratis.</summary>
+        public static readonly bool AdFree = true;
+#else
+        public static readonly bool AdFree = false;
+#endif
+
+        public bool RewardedReady => AdFree || (m_Rewarded != null && m_Rewarded.CanShowAd());
 
         RewardedAd m_Rewarded;
         InterstitialAd m_Interstitial;
@@ -28,6 +35,11 @@ namespace FunArKiller.Ads
 
         void Start()
         {
+            if (AdFree)
+            {
+                Debug.Log("[Ads] werbefreier Build – AdMob wird nicht gestartet");
+                return;
+            }
             var request = new ConsentRequestParameters();
             ConsentInformation.Update(request, updateError =>
             {
@@ -111,6 +123,11 @@ namespace FunArKiller.Ads
         /// <summary>Zeigt ein Rewarded-Ad; onReward kommt nur, wenn die Belohnung verdient wurde.</summary>
         public void ShowRewarded(Action onReward)
         {
+            if (AdFree)
+            {
+                onReward?.Invoke();
+                return;
+            }
             if (!RewardedReady)
                 return;
             m_Rewarded.Show(_ => m_MainThread.Enqueue(onReward));
@@ -118,6 +135,8 @@ namespace FunArKiller.Ads
 
         public void ShowInterstitial()
         {
+            if (AdFree)
+                return;
             if (Time.unscaledTime - m_LastInterstitial < interstitialCooldown)
                 return;
             if (m_Interstitial == null || !m_Interstitial.CanShowAd())
@@ -127,7 +146,7 @@ namespace FunArKiller.Ads
         }
 
         /// <summary>Für den Einstellungs-Button "Datenschutz-Optionen" (Pflicht, wenn erforderlich).</summary>
-        public bool PrivacyOptionsRequired =>
+        public bool PrivacyOptionsRequired => !AdFree &&
             ConsentInformation.PrivacyOptionsRequirementStatus == PrivacyOptionsRequirementStatus.Required;
 
         public void ShowPrivacyOptions() => ConsentForm.ShowPrivacyOptionsForm(_ => { });
