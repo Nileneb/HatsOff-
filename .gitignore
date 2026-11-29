@@ -112,3 +112,16 @@ InitTestScene*.unity*
 
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
+
+# Musik-Projekt (eigenes Repo, nur die fertige WAV liegt in Resources/Audio)
+overworld-loop/
+
+# Werbevideo: Rohmaterial und Renderings
+/Promo/
+
+# Python-Umgebungen der Tools
+.venv/
+
+# Kaufpaket (668 MB), nur lokal fürs Promo-Schnittskript – Spiel-Sounds liegen in Assets/Resources/Audio
+/Assets/RPG Magic Sound Effects Pack 3 [[]ELEMENTAL[]]/
+/Assets/RPG Magic Sound Effects Pack 3 [[]ELEMENTAL[]].meta
