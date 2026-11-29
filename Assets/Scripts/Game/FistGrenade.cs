@@ -19,11 +19,13 @@ namespace FunArKiller.Game
         [SerializeField] float cooldown = 0.8f;
 
         [Header("Geste")]
-        [SerializeField, Tooltip("Finger gilt als eingerollt, wenn Spitze näher am Handgelenk ist als Grundgelenk × Faktor")] float curlFactor = 1.15f;
-        [SerializeField, Tooltip("Mindestens so viele der 4 Finger eingerollt")] int minCurled = 3;
+        [SerializeField, Tooltip("Finger gilt als eingerollt, wenn Spitze näher am Handgelenk ist als Grundgelenk × Faktor")] float curlFactor = 1.1f;
+        [SerializeField, Tooltip("… und die Spitze höchstens so weit (× Handflächenlänge) von der Handflächenmitte entfernt ist")] float curlPalmDist = 0.75f;
+        [SerializeField, Tooltip("Mindestens so viele der 4 Finger eingerollt – der Zeigefinger MUSS dabei sein (sonst ist Zeigen = Faust)")] int minCurled = 4;
+        [SerializeField, Tooltip("Faust muss so lange (s) stabil erkannt sein, bevor sie zünden kann")] float fistStable = 0.2f;
         [SerializeField, Tooltip("Schlag: Spitzentempo (m/s) davor")] float slamPeakSpeed = 0.35f;
         [SerializeField, Tooltip("Schlag: Tempo, unter dem der Schlag als 'aufgeschlagen' gilt")] float slamStopSpeed = 0.15f;
-        [SerializeField, Tooltip("Alternative: Faust so lange ruhig im Feld halten (s)")] float holdToFire = 0.7f;
+        [SerializeField, Tooltip("Alternative: Faust so lange ruhig im Feld halten (s)")] float holdToFire = 1.0f;
 
         public bool FistDetected { get; private set; }
 
@@ -74,7 +76,7 @@ namespace FunArKiller.Game
                 m_FistSince = Time.unscaledTime;
                 Sfx.Play(game.Grenades > 0 ? "fist_ready" : "fist_empty", 0.8f);
             }
-            if (Time.unscaledTime < m_NextAllowed)
+            if (Time.unscaledTime < m_NextAllowed || Time.unscaledTime - m_FistSince < fistStable)
                 return;
 
             var slam = (m_PeakSpeed > slamPeakSpeed && hand.Speed < slamStopSpeed)
@@ -98,6 +100,7 @@ namespace FunArKiller.Game
                 Debug.Log($"[Faust] BOOM bei {worldPos}");
             var killed = spawner.Explode(worldPos, killRadius, pushRadius);
             ExplosionFx.Spawn(worldPos, field.transform.up, killRadius);
+            FireRingFx.Spawn(worldPos, field.transform.up, pushRadius); // Feuerkreis läuft über die getroffene Fläche
             field.Quake(worldPos, 0.45f, 0.012f);
             Haptics.Pulse(150);
             Sfx.Play("fist_explosion", 1f);
@@ -105,19 +108,30 @@ namespace FunArKiller.Game
                 Sfx.Play("multi_kill", 0.9f);
         }
 
-        /// <summary>Faust = mindestens minCurled Finger eingerollt (Bildkoordinaten, rotationsunabhängig).</summary>
+        /// <summary>
+        /// Faust = Zeigefinger eingerollt UND insgesamt mindestens minCurled Finger (Bildkoordinaten, rotationsunabhängig).
+        /// Eingerollt heißt: Spitze nicht weiter vom Handgelenk als das Grundgelenk × curlFactor UND nah an der
+        /// Handflächenmitte. Ein gestreckter Finger, der zur Kamera zeigt (verkürzt), liegt trotzdem außerhalb der Handfläche.
+        /// </summary>
         bool IsFist(Vector2[] lm)
         {
             if (lm == null || lm.Length < HandLandmark.Count)
                 return false;
             var wrist = lm[HandLandmark.Wrist];
+            var palmCentre = (lm[0] + lm[5] + lm[9] + lm[13] + lm[17]) / 5f;
+            var palmLen = (lm[9] - wrist).magnitude;
+            if (palmLen < 1f)
+                return false;
             var curled = 0;
             for (var i = 0; i < 4; i++)
             {
-                var tip = (lm[s_Tips[i]] - wrist).magnitude;
-                var mcp = (lm[s_Mcps[i]] - wrist).magnitude;
-                if (tip < mcp * curlFactor)
+                var tip = lm[s_Tips[i]];
+                var isCurled = (tip - wrist).magnitude < (lm[s_Mcps[i]] - wrist).magnitude * curlFactor
+                               && (tip - palmCentre).magnitude < palmLen * curlPalmDist;
+                if (isCurled)
                     curled++;
+                else if (i == 0)
+                    return false; // Zeigefinger gestreckt = Zielen, nie Faust
             }
             return curled >= minCurled;
         }

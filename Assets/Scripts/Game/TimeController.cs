@@ -19,7 +19,7 @@ namespace FunArKiller.Game
         [SerializeField, Tooltip("Wie schnell die Zeit hochfährt (pro Sekunde)")] float rampUp = 10f;
         [SerializeField, Tooltip("Wie schnell die Zeit abbremst (pro Sekunde)")] float rampDown = 4f;
         [SerializeField, Tooltip("Optional: Volume mit Entsättigung/Vignette, Gewicht = Einfrier-Grad")] Volume frozenVolume;
-        [SerializeField, Tooltip("Optional: Musik/Ambience, Pitch folgt der Zeit")] AudioSource music;
+        [SerializeField, Tooltip("Optional: zusätzliche Musikquelle (Pitch bleibt 1)")] AudioSource music;
 
         public bool Active { get; set; }
 
@@ -41,9 +41,10 @@ namespace FunArKiller.Game
             FrozenAmount = Mathf.Clamp01(Mathf.InverseLerp(1f, frozenScale, scale));
             if (frozenVolume != null)
                 frozenVolume.weight = FrozenAmount;
-            var src = music != null ? music : Sfx.MusicSource;
-            if (src != null)
-                src.pitch = Mathf.Clamp(scale, 0.5f, 1.3f);
+            // Musik bleibt in Originaltempo/-tonhöhe (Pitch-Kopplung nervt auf Dauer); Zeitstopp nur als Dämpfung.
+            if (music != null)
+                music.pitch = 1f;
+            Sfx.MusicMuffle(Active ? FrozenAmount : 0f);
 
             // Zeitstopp hörbar machen: Ein-/Ausfrieren + Dröhnen, solange die Zeit steht.
             if (Active)

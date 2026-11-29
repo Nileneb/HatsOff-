@@ -29,6 +29,8 @@ namespace FunArKiller.Hand
         [SerializeField, Tooltip("Höhe der Zwischen-Textur in Pixeln")] int captureHeight = 320;
         [SerializeField, Tooltip("So viele Fehl-Frames in Folge, bevor die Hand als weg gilt")] int lostAfterMisses = 2;
         [SerializeField, Tooltip("Glättung der Positionen (höher = direkter)")] float smoothing = 18f;
+        [SerializeField, Tooltip("Zwischen zwei KI-Ergebnissen mit der gemessenen Geschwindigkeit weiterrechnen (max. s)")] float maxPrediction = 0.12f;
+        [SerializeField, Tooltip("Debug: Modell-Eingabebilder als PNG speichern (ReadPixels → ruckelt!)")] bool dumpDebugFrames;
 
         const int k_NumAnchors = 2016;
         const int k_DetectorSize = 192;
@@ -51,6 +53,11 @@ namespace FunArKiller.Hand
         Vector2 m_LastCentre, m_PrevCentre;
         bool m_HasPrevCentre;
         int m_Misses;
+        // Geschwindigkeit (Screen-Pixel/s) zwischen den letzten beiden Ergebnissen → Vorhersage zwischen den Inferenzen.
+        readonly Vector2[] m_LandmarkVel = new Vector2[HandLandmark.Count];
+        Vector2 m_PalmVel;
+        float m_PublishTime;
+        bool m_HasVel;
 
         public HandState Current => m_State;
         public bool IsAvailable => m_Running;
@@ -103,11 +110,12 @@ namespace FunArKiller.Hand
             if (!m_State.present)
                 return;
             var t = 1f - Mathf.Exp(-smoothing * Time.unscaledDeltaTime);
-            m_State.palmScreenPos = Vector2.Lerp(m_State.palmScreenPos, m_TargetPalm, t);
+            var ahead = m_HasVel ? Mathf.Min(Time.unscaledTime - m_PublishTime, maxPrediction) : 0f;
+            m_State.palmScreenPos = Vector2.Lerp(m_State.palmScreenPos, m_TargetPalm + m_PalmVel * ahead, t);
             if (m_HaveLandmarks)
             {
                 for (var i = 0; i < HandLandmark.Count; i++)
-                    m_Landmarks[i] = Vector2.Lerp(m_Landmarks[i], m_TargetLandmarks[i], t);
+                    m_Landmarks[i] = Vector2.Lerp(m_Landmarks[i], m_TargetLandmarks[i] + m_LandmarkVel[i] * ahead, t);
                 m_State.landmarks = m_Landmarks;
                 m_State.screenPos = m_Landmarks[HandLandmark.IndexTip];
             }
@@ -302,8 +310,30 @@ namespace FunArKiller.Hand
         {
             var sx = Screen.width / (float)w;
             var sy = Screen.height / (float)h;
-            m_TargetPalm = new Vector2(palmImage.x * sx, palmImage.y * sy);
+            var now = Time.unscaledTime;
+            var dt = now - m_PublishTime;
+            var newPalm = new Vector2(palmImage.x * sx, palmImage.y * sy);
             var hadLandmarks = m_HaveLandmarks;
+            // Geschwindigkeit nur aus zwei aufeinanderfolgenden, vollständigen Ergebnissen (sonst springt die Vorhersage).
+            var velOk = m_State.present && hadLandmarks && landmarksImage != null && dt > 0.01f && dt < 0.3f;
+            if (velOk)
+            {
+                const float blend = 0.6f; // leicht glätten, Ausreißer dämpfen
+                m_PalmVel = Vector2.Lerp(m_PalmVel, (newPalm - m_TargetPalm) / dt, blend);
+                for (var k = 0; k < HandLandmark.Count; k++)
+                {
+                    var p = new Vector2(landmarksImage[k].x * sx, landmarksImage[k].y * sy);
+                    m_LandmarkVel[k] = Vector2.Lerp(m_LandmarkVel[k], (p - m_TargetLandmarks[k]) / dt, blend);
+                }
+            }
+            else
+            {
+                m_PalmVel = Vector2.zero;
+                Array.Clear(m_LandmarkVel, 0, m_LandmarkVel.Length);
+            }
+            m_HasVel = velOk;
+            m_PublishTime = now;
+            m_TargetPalm = newPalm;
             m_HaveLandmarks = landmarksImage != null;
             m_LastLandmarksImage = landmarksImage;
             if (landmarksImage != null)
@@ -340,6 +370,7 @@ namespace FunArKiller.Hand
             m_HaveLandmarks = false;
             m_LastLandmarksImage = null;
             m_HasPrevCentre = false;
+            m_HasVel = false;
         }
 
         // ---------- Debug (nur Development-Builds / Editor) ----------
@@ -360,7 +391,7 @@ namespace FunArKiller.Hand
         /// </summary>
         void MaybeDumpDebugFrame(Vector2? palm, Vector2[] landmarks)
         {
-            if (!Debug.isDebugBuild)
+            if (!dumpDebugFrames || !Debug.isDebugBuild)
                 return;
             var isHand = palm.HasValue;
             if (Time.unscaledTime < (isHand ? m_NextDumpHand : m_NextDumpNone))

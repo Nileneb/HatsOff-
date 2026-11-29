@@ -37,6 +37,8 @@ namespace FunArKiller.Hand
         public bool InField { get; private set; }
         /// <summary>Fußpunkt senkrecht unter der Fingerspitze, auf der Tischebene.</summary>
         public Vector3 WorldPos { get; private set; }
+        /// <summary>Fußpunkt im vorigen Frame (für Treffer entlang der ganzen Wischstrecke).</summary>
+        public Vector3 PrevWorldPos { get; private set; }
         /// <summary>Geschätzte 3D-Position der Fingerspitze.</summary>
         public Vector3 TipWorld { get; private set; }
         /// <summary>Höhe der Fingerspitze über dem Tisch (m). 0 ohne Landmarks (Touch/nur Handfläche).</summary>
@@ -106,6 +108,7 @@ namespace FunArKiller.Hand
             Velocity = m_HadPos && dt > 0f ? (tip - TipWorld) / dt : Vector3.zero;
             Speed = Mathf.Lerp(Speed, Velocity.magnitude, 1f - Mathf.Exp(-speedSmoothing * dt));
             TipWorld = tip;
+            PrevWorldPos = m_HadPos ? WorldPos : foot;
             WorldPos = foot;
             m_HadPos = true;
             InField = Field.Contains(foot, fieldMargin);

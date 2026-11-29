@@ -679,6 +679,10 @@ MonoBehaviour:
   allowTouchOnDevice: 1
   fieldMargin: 0.03
   speedSmoothing: 8
+  defaultPalmLength: 0.09
+  defaultKnuckleWidth: 0.07
+  maxHeight: 0.45
+  heightSmoothing: 10
 --- !u!114 &1555201441
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -700,10 +704,12 @@ MonoBehaviour:
   confirmThreshold: 0.3
   trackThreshold: 0.35
   trackCropScale: 2
-  inferenceHz: 15
+  inferenceHz: 30
   captureHeight: 256
   lostAfterMisses: 2
-  smoothing: 18
+  smoothing: 25
+  maxPrediction: 0.12
+  dumpDebugFrames: 0
 --- !u!114 &1555201442
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -750,10 +756,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::FunArKiller.Game.WaveSpawner
   enemyMaterial: {fileID: 2100000, guid: b84efa87b390a98929383227eae653d3, type: 2}
   Tuning:
-    hitRadius: 0.04
+    hitRadius: 0.05
     minHitSpeed: 0.12
     hitCooldown: 0.2
     knockback: 0.5
+    maxHitHeight: 0.1
   baseCount: 5
   countPerWave: 2
   baseInterval: 1.4
@@ -779,6 +786,9 @@ MonoBehaviour:
     moveAnim: Walking
     attackAnim: Angry_Ground_Stomp
     fallAnim: Backflip_and_Rise
+    climbAnim: Climb_Attempt_and_Fall
+    climbLoopPortion: 0.4
+    climbSpeed: 0.05
     hitAnim: 
     deathAnim: Climb_Attempt_and_Fall
     danceAnim: FunnyDancing_01
@@ -799,6 +809,9 @@ MonoBehaviour:
     moveAnim: Walking
     attackAnim: Angry_Ground_Stomp
     fallAnim: Backflip_and_Rise
+    climbAnim: Climb_Attempt_and_Fall
+    climbLoopPortion: 0.4
+    climbSpeed: 0.05
     hitAnim: 
     deathAnim: Climb_Attempt_and_Fall
     danceAnim: FunnyDancing_01
@@ -819,6 +832,9 @@ MonoBehaviour:
     moveAnim: Walking
     attackAnim: Angry_Ground_Stomp
     fallAnim: Backflip_and_Rise
+    climbAnim: Climb_Attempt_and_Fall
+    climbLoopPortion: 0.4
+    climbSpeed: 0.05
     hitAnim: 
     deathAnim: Climb_Attempt_and_Fall
     danceAnim: FunnyDancing_01
@@ -839,6 +855,9 @@ MonoBehaviour:
     moveAnim: Walking
     attackAnim: Angry_Ground_Stomp
     fallAnim: Backflip_and_Rise
+    climbAnim: Climb_Attempt_and_Fall
+    climbLoopPortion: 0.4
+    climbSpeed: 0.05
     hitAnim: 
     deathAnim: Climb_Attempt_and_Fall
     danceAnim: FunnyDancing_01
@@ -866,6 +885,9 @@ MonoBehaviour:
   refitInterval: 0.4
   floorBelowCamera: 1
   floorGap: 0.3
+  defaultTableHeight: 0.72
+  borderSnapDistance: 0.15
+  borderMaxAngle: 20
   boardMaterial: {fileID: 2100000, guid: 09035f93218a23edf83c1969770c2f07, type: 2}
   baseMaterial: {fileID: 2100000, guid: 82ca85efd794f0461acf2bd112bb87a7, type: 2}
   previewMaterial: {fileID: 2100000, guid: f0b6d74cd8c96b7538b4aece5981fc2d, type: 2}

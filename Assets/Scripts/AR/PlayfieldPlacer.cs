@@ -31,6 +31,7 @@ namespace FunArKiller.AR
         [Header("Boden ausfiltern")]
         [SerializeField, Tooltip("Fläche liegt mehr als so viel (m) unter der Kamera → Boden")] float floorBelowCamera = 1.0f;
         [SerializeField, Tooltip("Fläche liegt mehr als so viel (m) unter der höchsten Fläche → Boden")] float floorGap = 0.3f;
+        [SerializeField, Tooltip("Höhe der Box (m), solange keine senkrechte Tisch-Front erkannt wurde")] float defaultBoxHeight = 0.05f;
 
         [Header("Senkrechte Flächen (Tisch-Front / Wand)")]
         [SerializeField, Tooltip("Senkrechte Fläche gilt als Feldkante, wenn sie so nah (m) an einer Kante liegt")] float borderSnapDistance = 0.15f;
@@ -63,7 +64,10 @@ namespace FunArKiller.AR
         Vector3 m_FollowForward;
         float m_NextRefit;
         float m_TableMaxY;
+        float m_FloorY = float.PositiveInfinity;
         float m_NextDiagLog;
+        bool m_PlanesHidden;
+        int m_HiddenPlaneCount;
 
         readonly Playfield.EdgeKind[] m_EdgeKinds = new Playfield.EdgeKind[4];
         readonly float[] m_EdgeDepths = new float[4];
@@ -99,7 +103,7 @@ namespace FunArKiller.AR
             m_FollowPlane = null;
             SetPlaneDetection(false);
             if (Current != null)
-                Debug.Log($"[Placer] Feld fixiert: {Current.halfExtents.x * 200f:F0}×{Current.halfExtents.y * 200f:F0} cm");
+                Debug.Log($"[Placer] Feld fixiert: {Current.halfExtents.x * 200f:F0}×{Current.halfExtents.y * 200f:F0} cm, Box-Höhe {Current.TableHeight * 100f:F0} cm");
         }
 
         void Update()
@@ -198,6 +202,7 @@ namespace FunArKiller.AR
 
             Current = Playfield.Create(position, rotation, halfExtents, boardMaterial, baseMaterial);
             Current.SetEdges(m_EdgeKinds, m_EdgeDepths);
+            Current.TableHeight = EstimateTableHeight(position, rotation * Vector3.up);
             var anchor = anchorManager != null ? anchorManager.AttachAnchor(plane, new Pose(position, rotation)) : null;
             if (anchor != null)
                 Current.transform.SetParent(anchor.transform, true);
@@ -234,6 +239,7 @@ namespace FunArKiller.AR
                 Current.Resize(half);
             Current.transform.SetPositionAndRotation(pos, rot);
             Current.SetEdges(m_EdgeKinds, m_EdgeDepths);
+            Current.TableHeight = EstimateTableHeight(pos, rot * Vector3.up);
             m_FollowForward = rot * Vector3.forward;
             LastFit = $"{half.x * 200f:F0}×{half.y * 200f:F0} cm";
         }
@@ -284,6 +290,20 @@ namespace FunArKiller.AR
                 ext = plane.extents;
             }
 
+            // Tisch-Box: Steht eine senkrechte Fläche (Tisch-Front/Seite, Wand) an der Platte, gibt SIE die Achsen vor –
+            // die ist gerade, der Umriss der Platte ist ausgefranst. Die Gegenkanten laufen parallel; ihre Lage
+            // kommt aus der Ausdehnung der Platte entlang dieser Achsen.
+            if (TryVerticalAxis(pos, up, Mathf.Max(ext.x, ext.y), out var wallNormal))
+            {
+                ax = wallNormal;
+                az = Vector3.Cross(ax, up).normalized;
+                if (ExtentsAlong(plane, pos, ax, az, out var centreOffset, out var e2))
+                {
+                    pos += centreOffset;
+                    ext = e2;
+                }
+            }
+
             var candidates = new[] { az, -az, ax, -ax };
             var best = 0;
             for (var i = 1; i < 4; i++)
@@ -308,6 +328,87 @@ namespace FunArKiller.AR
             half = new Vector2(halfX, halfZ);
             rot = Quaternion.LookRotation(forward, up);
             LastFit = $"{half.x * 200f:F0}×{half.y * 200f:F0} cm{EdgeSummary()}";
+        }
+
+        /// <summary>
+        /// Senkrechte Fläche an der Tischplatte (nicht nur oben hängend, nah an der Platte) → ihre Normale (horizontal).
+        /// Bei mehreren gewinnt die breiteste; eine zweite, rechtwinklige ergibt sich daraus von selbst.
+        /// </summary>
+        bool TryVerticalAxis(Vector3 pos, Vector3 up, float reach, out Vector3 normal)
+        {
+            normal = default;
+            var tableY = Vector3.Dot(pos, up);
+            var bestWidth = 0.1f; // mindestens 10 cm breit, sonst zu wackelig
+            foreach (var vp in planeManager.trackables)
+            {
+                if (vp.alignment != PlaneAlignment.Vertical || vp.trackingState != TrackingState.Tracking || vp.subsumedBy != null)
+                    continue;
+                var n = Vector3.ProjectOnPlane(vp.transform.up, up);
+                if (n.sqrMagnitude < 0.25f)
+                    continue;
+                n.Normalize();
+                var toPlane = Vector3.ProjectOnPlane(vp.center - pos, up);
+                if (Mathf.Abs(Vector3.Dot(toPlane, n)) > reach + borderSnapDistance)
+                    continue;
+                var b = vp.boundary;
+                if (!b.IsCreated || b.Length < 3)
+                    continue;
+                float minY = float.MaxValue, maxY = float.MinValue, minT = float.MaxValue, maxT = float.MinValue;
+                var tangent = Vector3.Cross(up, n);
+                for (var k = 0; k < b.Length; k++)
+                {
+                    var w = vp.transform.TransformPoint(new Vector3(b[k].x, 0f, b[k].y));
+                    var y = Vector3.Dot(w, up);
+                    minY = Mathf.Min(minY, y); maxY = Mathf.Max(maxY, y);
+                    var t = Vector3.Dot(w, tangent);
+                    minT = Mathf.Min(minT, t); maxT = Mathf.Max(maxT, t);
+                }
+                if (minY > tableY - 0.02f && maxY > tableY + 0.3f)
+                    continue; // hängt nur oben (Bild, Regal)
+                if (maxY < tableY - 1.2f)
+                    continue;
+                var width = maxT - minT;
+                if (width <= bestWidth)
+                    continue;
+                bestWidth = width;
+                normal = n;
+            }
+            return bestWidth > 0.1f;
+        }
+
+        /// <summary>Ausdehnung des Platten-Umrisses entlang zweier Achsen (Welt): Mittenversatz und halbe Kanten.</summary>
+        static bool ExtentsAlong(ARPlane plane, Vector3 pos, Vector3 ax, Vector3 az, out Vector3 centreOffset, out Vector2 half)
+        {
+            centreOffset = default;
+            half = default;
+            var b = plane.boundary;
+            if (!b.IsCreated || b.Length < 3)
+                return false;
+            float minX = float.MaxValue, maxX = float.MinValue, minZ = float.MaxValue, maxZ = float.MinValue;
+            for (var k = 0; k < b.Length; k++)
+            {
+                var d = plane.transform.TransformPoint(new Vector3(b[k].x, 0f, b[k].y)) - pos;
+                var x = Vector3.Dot(d, ax);
+                var z = Vector3.Dot(d, az);
+                minX = Mathf.Min(minX, x); maxX = Mathf.Max(maxX, x);
+                minZ = Mathf.Min(minZ, z); maxZ = Mathf.Max(maxZ, z);
+            }
+            centreOffset = ax * ((minX + maxX) * 0.5f) + az * ((minZ + maxZ) * 0.5f);
+            half = new Vector2((maxX - minX) * 0.5f, (maxZ - minZ) * 0.5f);
+            return true;
+        }
+
+        /// <summary>
+        /// Höhe der Tisch-Box: so weit, wie die erkannte senkrechte Fläche (Tisch-Front/Zarge) unter die Platte reicht.
+        /// Länge/Breite kommen aus der waagrechten Fläche. Ohne Front: flache Platte (defaultBoxHeight) –
+        /// nicht bis zum Boden, sonst verdecken die Seiten Arm und Hand vor dem Tisch.
+        /// </summary>
+        float EstimateTableHeight(Vector3 pos, Vector3 up)
+        {
+            var depth = 0f;
+            foreach (var d in m_EdgeDepths)
+                depth = Mathf.Max(depth, d);
+            return depth > 0f ? depth : defaultBoxHeight;
         }
 
         /// <summary>Achse begrenzen: liefert neue Mitte (Versatz) und halbe Länge; eingerastete Kanten haben Vorrang.</summary>
@@ -449,9 +550,16 @@ namespace FunArKiller.AR
         void UpdateFloorEstimate()
         {
             m_TableMaxY = float.NegativeInfinity;
+            var lowest = float.PositiveInfinity;
             foreach (var p in planeManager.trackables)
                 if (p.alignment == PlaneAlignment.HorizontalUp && p.subsumedBy == null)
+                {
                     m_TableMaxY = Mathf.Max(m_TableMaxY, p.center.y);
+                    lowest = Mathf.Min(lowest, p.center.y);
+                }
+            // Boden = tiefste Fläche, deutlich unter dem Tisch (bleibt gemerkt, auch wenn die Erkennung aus ist).
+            if (!float.IsInfinity(lowest) && m_TableMaxY - lowest > floorGap)
+                m_FloorY = float.IsInfinity(m_FloorY) ? lowest : Mathf.Min(m_FloorY, lowest);
         }
 
         /// <summary>Tisch-Kandidat: horizontal nach oben, wird getrackt, und liegt nicht auf Bodenhöhe.</summary>
@@ -468,6 +576,13 @@ namespace FunArKiller.AR
         /// <summary>Beim Platzieren nur Tisch-Kandidaten zeigen, danach gar nichts (das Feld deckt den Tisch ab).</summary>
         void UpdatePlaneVisibility()
         {
+            // Nach dem Platzieren einmal alles ausblenden, danach nichts mehr tun (GetComponentsInChildren kostet).
+            // Neue Flächen (Erkennung läuft bis Lock() weiter) werden über die Anzahl bemerkt.
+            var count = planeManager.trackables.count;
+            if (!m_Placing && m_PlanesHidden && count == m_HiddenPlaneCount)
+                return;
+            m_PlanesHidden = !m_Placing;
+            m_HiddenPlaneCount = count;
             var any = false;
             var anyTable = false;
             foreach (var p in planeManager.trackables)

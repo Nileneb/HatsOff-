@@ -216,7 +216,8 @@ public class GameManager : MonoBehaviour
             State.Wave => "music_wave",
             State.Ready => "music_calm",
             State.GameOver => "music_gameover",
-            _ => null,
+            _ => "music_menu", // fehlende IDs → Haupt-Loop music_main
+
         });
         StateChanged?.Invoke(s);
     }

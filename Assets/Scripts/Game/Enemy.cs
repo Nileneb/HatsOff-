@@ -287,11 +287,17 @@ namespace FunArKiller.Game
                 return;
 
             var tuning = m_Spawner.Tuning;
+            // Ganze Wischstrecke seit dem letzten Frame prüfen – schnelle Wische springen sonst über Gegner hinweg.
             var handLocal = m_Field.transform.InverseTransformPoint(hand.WorldPos);
+            var prevLocal = m_Field.transform.InverseTransformPoint(hand.PrevWorldPos);
             var myLocal = m_Field.transform.InverseTransformPoint(transform.position);
-            var delta = new Vector2(myLocal.x - handLocal.x, myLocal.z - handLocal.z);
+            var a = new Vector2(prevLocal.x, prevLocal.z);
+            var b = new Vector2(handLocal.x, handLocal.z);
+            var me = new Vector2(myLocal.x, myLocal.z);
+            var ab = b - a;
+            var t = ab.sqrMagnitude > 1e-8f ? Mathf.Clamp01(Vector2.Dot(me - a, ab) / ab.sqrMagnitude) : 1f;
             var bodyRadius = HasModel ? Size * 0.3f : Size * 0.5f;
-            if (delta.magnitude > tuning.hitRadius + bodyRadius)
+            if ((me - (a + ab * t)).magnitude > tuning.hitRadius + bodyRadius)
                 return;
             if (hand.Velocity.magnitude < tuning.minHitSpeed || hand.Height > tuning.maxHitHeight)
                 return;

@@ -24,7 +24,7 @@ namespace FunArKiller.UI
         TextMeshProUGUI m_Wave, m_Score, m_Hp, m_Prompt, m_GameOverText, m_Debug, m_Grenades;
         Image m_ReadyBar;
         GameObject m_TopBar, m_GameOverPanel, m_ReadyBarRoot;
-        Button m_ReviveButton, m_ReplaceButton;
+        Button m_ReviveButton, m_ReplaceButton, m_BgButton;
         RectTransform m_CanvasRect;
 
         static readonly Color k_Panel = new(0.05f, 0.05f, 0.1f, 0.75f);
@@ -74,6 +74,11 @@ namespace FunArKiller.UI
         {
             if (m_Debug == null)
                 return;
+            if (Promo.Capture)
+            {
+                m_Debug.text = "";
+                return;
+            }
             var ai = hand.Ai;
             var aiText = hand.UsingAi
                 ? (ai.Paused ? "KI pausiert (Platzierung)" : $"KI {(ai.LastWasTracking ? "Track" : "Detect")} | palm {ai.LastScore:F2} | lm {ai.LastLandmarkScore:F2} | {ai.LastInferenceMs:F0} ms")
@@ -92,6 +97,7 @@ namespace FunArKiller.UI
             m_GameOverPanel.SetActive(s == GameManager.State.GameOver);
             m_ReadyBarRoot.SetActive(s == GameManager.State.Ready);
             m_ReplaceButton.gameObject.SetActive(s == GameManager.State.Ready);
+            m_BgButton.gameObject.SetActive(s != GameManager.State.Placing && !Promo.Capture);
 
             m_Wave.text = $"Welle {game.Wave}";
             m_Score.text = $"{game.Score}";
@@ -183,6 +189,10 @@ namespace FunArKiller.UI
             }
 
             // "Neu platzieren" unten
+            m_BgButton = MakeButton("Hintergrund", safe, new Vector2(0.14f, 0.06f), new Vector2(250, 90), () =>
+            {
+                BackgroundCutout.Enabled = !BackgroundCutout.Enabled;
+            }, k_Panel);
             m_ReplaceButton = MakeButton("Neu platzieren", safe, new Vector2(0.5f, 0.06f), new Vector2(460, 110), game.Replace, k_Panel);
 
             // GameOver-Panel
