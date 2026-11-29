@@ -1,0 +1,53 @@
+# Wird vom Workflow .github/workflows/ios-testflight.yml aufgerufen (macOS-Runner).
+# Erwartet: XCODE_PROJECT_DIR (Unity-Export), ASC_KEY_ID, ASC_ISSUER_ID, APPLE_TEAM_ID, CHANGELOG
+# und den Schlüssel unter ~/.appstoreconnect/private_keys/AuthKey_<ASC_KEY_ID>.p8
+default_platform(:ios)
+
+platform :ios do
+  desc "Unity-Xcode-Projekt signieren, bauen und zu TestFlight hochladen"
+  lane :beta do
+    dir = ENV.fetch("XCODE_PROJECT_DIR")
+    key_id = ENV.fetch("ASC_KEY_ID")
+    issuer = ENV.fetch("ASC_ISSUER_ID")
+    team = ENV.fetch("APPLE_TEAM_ID")
+    key_path = File.expand_path("~/.appstoreconnect/private_keys/AuthKey_#{key_id}.p8")
+
+    api_key = app_store_connect_api_key(key_id: key_id, issuer_id: issuer, key_filepath: key_path)
+
+    workspace = File.join(dir, "Unity-iPhone.xcworkspace")
+    project = File.join(dir, "Unity-iPhone.xcodeproj")
+    target = File.exist?(workspace) ? { workspace: workspace } : { project: project }
+
+    # Automatische (cloud-verwaltete) Signierung: Xcode holt Zertifikat + Profil selbst über den API-Key.
+    build_app(
+      **target,
+      scheme: "Unity-iPhone",
+      configuration: "Release",
+      export_method: "app-store",
+      output_directory: File.join(dir, "out"),
+      output_name: "HutAb.ipa",
+      clean: true,
+      xcargs: [
+        "DEVELOPMENT_TEAM=#{team}",
+        "CODE_SIGN_STYLE=Automatic",
+        "-allowProvisioningUpdates",
+        "-authenticationKeyPath #{key_path}",
+        "-authenticationKeyID #{key_id}",
+        "-authenticationKeyIssuerID #{issuer}",
+      ].join(" "),
+      export_xcargs: [
+        "-allowProvisioningUpdates",
+        "-authenticationKeyPath #{key_path}",
+        "-authenticationKeyID #{key_id}",
+        "-authenticationKeyIssuerID #{issuer}",
+      ].join(" "),
+      export_team_id: team,
+    )
+
+    upload_to_testflight(
+      api_key: api_key,
+      changelog: ENV.fetch("CHANGELOG", "Neue Beta-Version von Hut ab!"),
+      skip_waiting_for_build_processing: true,
+    )
+  end
+end

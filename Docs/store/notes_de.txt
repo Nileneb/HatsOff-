@@ -1,0 +1,6 @@
+Beta 3:
+• Neue Spielplatte aus Stein – verdeckt den Raum, nur Tisch und Hand bleiben sichtbar
+• Spielfeld-Höhe wird jetzt aus der Tischkante gemessen (bessere Hand-Erkennung)
+• Musik läuft beim Zeitstopp nicht mehr langsamer, sondern wird nur gedämpft
+• Neues App-Icon
+Feedback bitte über die Testerseite im Play Store.

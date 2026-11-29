@@ -1,0 +1,116 @@
+# iOS-Beta (werbefrei) → TestFlight, ohne eigenen Mac.
+# 1. Linux-Runner: Unity exportiert das Xcode-Projekt (game-ci, günstig).
+# 2. macOS-Runner: CocoaPods, Signieren (automatisch per App-Store-Connect-API-Key), Upload zu TestFlight.
+# Start: GitHub → Actions → "iOS TestFlight" → Run workflow   (oder: gh workflow run ios-testflight.yml)
+# Einrichtung + Secrets: Docs/IOS_TESTFLIGHT.md
+name: iOS TestFlight
+
+on:
+  workflow_dispatch:
+    inputs:
+      changelog:
+        description: "Was ist neu? (für TestFlight-Tester)"
+        required: false
+        default: "Neue Beta-Version von Hut ab!"
+  push:
+    tags: ["ios-*"]
+
+concurrency:
+  group: ios-testflight
+  cancel-in-progress: false
+
+jobs:
+  export:
+    name: Unity → Xcode-Projekt
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Platz schaffen (Unity-iOS-Image ist groß)
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
+
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+
+      - uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-iOS-${{ hashFiles('Packages/packages-lock.json', 'ProjectSettings/ProjectVersion.txt') }}
+          restore-keys: Library-iOS-
+
+      - name: Unity-Build (iOS)
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          HUTAB_IOS_BUILD: ${{ github.run_number }}
+        with:
+          targetPlatform: iOS
+          unityVersion: auto
+          buildMethod: FunArKiller.EditorTools.StoreBuilder.BuildIosXcode
+          buildsPath: build
+          buildName: HutAb
+
+      - name: Xcode-Projekt packen
+        run: tar -czf xcode.tgz -C build/iOS HutAb
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xcode-project
+          path: xcode.tgz
+          retention-days: 3
+
+  testflight:
+    name: Signieren + TestFlight
+    needs: export
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: false
+          sparse-checkout: Tools/ios
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: xcode-project
+
+      - name: Auspacken
+        run: mkdir -p build && tar -xzf xcode.tgz -C build
+
+      - name: CocoaPods (AdMob/UMP-SDKs)
+        working-directory: build/HutAb
+        run: |
+          if [ -f Podfile ]; then
+            pod install --repo-update
+          fi
+
+      - name: App-Store-Connect-Schlüssel ablegen
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+        run: |
+          mkdir -p ~/.appstoreconnect/private_keys
+          printf '%s' "$ASC_KEY_P8" > ~/.appstoreconnect/private_keys/AuthKey_${ASC_KEY_ID}.p8
+
+      - name: Bauen + hochladen (fastlane)
+        working-directory: Tools/ios
+        env:
+          XCODE_PROJECT_DIR: ${{ github.workspace }}/build/HutAb
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          CHANGELOG: ${{ github.event.inputs.changelog || 'Neue Beta-Version von Hut ab!' }}
+        run: |
+          gem install fastlane --no-document
+          fastlane ios beta
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-build-logs
+          path: |
+            ~/Library/Logs/gym
+            Tools/ios/fastlane/report.xml
+          retention-days: 7

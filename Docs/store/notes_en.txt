@@ -1,0 +1,5 @@
+Beta 3:
+• New stone board – hides the room, only table and hand stay visible
+• Board height is now measured from the table edge (better hand detection)
+• Music no longer slows down when time stops, it just gets muffled
+• New app icon

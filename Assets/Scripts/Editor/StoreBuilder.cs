@@ -48,6 +48,35 @@ namespace FunArKiller.EditorTools
             Report(BuildPipeline.BuildPlayer(options), options.locationPathName);
         }
 
+        /// <summary>
+        /// Werbefreies iOS-Xcode-Projekt (Beta/TestFlight). Läuft auch ohne Mac – signiert und kompiliert
+        /// wird danach in Xcode bzw. in CI (.github/workflows/ios-testflight.yml).
+        /// CI: -executeMethod FunArKiller.EditorTools.StoreBuilder.BuildIosXcode [-customBuildPath pfad]
+        /// Build-Nummer: Umgebungsvariable HUTAB_IOS_BUILD (z. B. GitHub-Run-Nummer), sonst Android-versionCode.
+        /// </summary>
+        [MenuItem("FunArKiller/Store/iOS-Xcode-Projekt exportieren (werbefrei)")]
+        public static void BuildIosXcode()
+        {
+            var args = Environment.GetCommandLineArgs();
+            var outPath = "Builds/iOS";
+            for (var i = 0; i < args.Length - 1; i++)
+                if (args[i] == "-customBuildPath")
+                    outPath = args[i + 1];
+
+            var build = Environment.GetEnvironmentVariable("HUTAB_IOS_BUILD");
+            PlayerSettings.iOS.buildNumber = string.IsNullOrEmpty(build) ? PlayerSettings.Android.bundleVersionCode.ToString() : build;
+            AssetDatabase.SaveAssets();
+
+            var options = BaseOptions(adFree: true, development: false);
+            options.target = BuildTarget.iOS;
+            options.targetGroup = BuildTargetGroup.iOS;
+            options.locationPathName = outPath;
+            var report = BuildPipeline.BuildPlayer(options);
+            Report(report, outPath);
+            if (Application.isBatchMode && report.summary.result != BuildResult.Succeeded)
+                EditorApplication.Exit(1);
+        }
+
         static void Build(bool adFree, string flavor)
         {
             if (!ApplyKeystore())
