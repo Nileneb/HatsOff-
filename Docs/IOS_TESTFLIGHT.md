@@ -2,10 +2,20 @@
 
 Gebaut wird in GitHub Actions (`.github/workflows/ios-testflight.yml`):
 1. **Linux-Runner** – Unity exportiert das Xcode-Projekt (`StoreBuilder.BuildIosXcode`, werbefrei).
-2. **macOS-Runner** – CocoaPods, automatische Signierung per API-Key, Upload zu TestFlight (`Tools/ios/fastlane/Fastfile`).
+2. **macOS-Runner** – Swift-Pakete (AdMob/UMP via SPM), automatische Signierung per API-Key, Upload zu TestFlight (`Tools/ios/fastlane/Fastfile`).
 
 Schon im Projekt eingestellt: Bundle-ID `games.linn.hutab`, iOS ≥ 15, IL2CPP, ARKit-Loader + ARKit „Required“, Kamera-Begründung, App-Icon,
 AdMob-iOS-ID (Google-Test-ID – Beta startet AdMob ohnehin nicht), Export-Compliance `ITSAppUsesNonExemptEncryption=false` (`Assets/Scripts/Editor/IosPostprocess.cs`).
+
+## 0. Lokal testen (ohne Mac)
+Das iOS-Modul ist lokal installiert. Export bei **geschlossenem** Unity-Editor:
+```bash
+~/Unity/Hub/Editor/6000.6.1f1/Editor/Unity -batchmode -quit -nographics -projectPath "$PWD" \
+  -buildTarget iOS -executeMethod FunArKiller.EditorTools.StoreBuilder.BuildIosXcode -logFile Logs/ios-export.log
+```
+Ergebnis: `Builds/iOS/` (Xcode-Projekt). Kompilieren/Signieren geht nur auf macOS – das macht der Workflow.
+Danach öffnet Unity das Projekt mit Plattform iOS; zurück zu Android: Build Settings → Android → Switch Platform
+(oder Batch: `-buildTarget Android -quit`).
 
 ## 1. Apple Developer Program (einmalig, 99 $/Jahr)
 - https://developer.apple.com/programs/enroll/ – als **Einzelperson** mit deiner Apple-ID (2FA nötig). Freischaltung meist 1–2 Tage.

@@ -72,8 +72,14 @@ namespace FunArKiller.EditorTools
             options.targetGroup = BuildTargetGroup.iOS;
             options.locationPathName = outPath;
             var report = BuildPipeline.BuildPlayer(options);
-            Report(report, outPath);
-            if (Application.isBatchMode && report.summary.result != BuildResult.Succeeded)
+            // Unity meldet „Succeeded“ auch dann, wenn das iOS-Postprocessing scheitert (z. B. Modul frisch
+            // installiert, Editor nicht neu gestartet) – dann fehlt das Xcode-Projekt. Deshalb selbst prüfen.
+            var ok = report.summary.result == BuildResult.Succeeded && File.Exists(Path.Combine(outPath, "Info.plist"));
+            if (ok)
+                Debug.Log($"[StoreBuilder] {outPath}\nXcode-Projekt, iOS-Build {PlayerSettings.iOS.buildNumber}, Version {PlayerSettings.bundleVersion}");
+            else
+                Debug.LogError($"[StoreBuilder] iOS-Export fehlgeschlagen ({report.summary.result}, Info.plist fehlt: {!File.Exists(Path.Combine(outPath, "Info.plist"))})");
+            if (Application.isBatchMode && !ok)
                 EditorApplication.Exit(1);
         }
 

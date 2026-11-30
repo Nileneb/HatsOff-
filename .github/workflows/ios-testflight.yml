@@ -1,6 +1,6 @@
 # iOS-Beta (werbefrei) → TestFlight, ohne eigenen Mac.
 # 1. Linux-Runner: Unity exportiert das Xcode-Projekt (game-ci, günstig).
-# 2. macOS-Runner: CocoaPods, Signieren (automatisch per App-Store-Connect-API-Key), Upload zu TestFlight.
+# 2. macOS-Runner: Swift-Pakete (AdMob/UMP), Signieren (automatisch per App-Store-Connect-API-Key), Upload zu TestFlight.
 # Start: GitHub → Actions → "iOS TestFlight" → Run workflow   (oder: gh workflow run ios-testflight.yml)
 # Einrichtung + Secrets: Docs/IOS_TESTFLIGHT.md
 name: iOS TestFlight
@@ -79,11 +79,15 @@ jobs:
       - name: Auspacken
         run: mkdir -p build && tar -xzf xcode.tgz -C build
 
-      - name: CocoaPods (AdMob/UMP-SDKs)
+      # AdMob/UMP kommen per Swift Package Manager ins Projekt (löst Xcode selbst auf).
+      # CocoaPods nur, falls künftig echte Pods im Podfile stehen.
+      - name: CocoaPods (nur bei Bedarf)
         working-directory: build/HutAb
         run: |
-          if [ -f Podfile ]; then
+          if [ -f Podfile ] && grep -q "^\s*pod " Podfile; then
             pod install --repo-update
+          else
+            echo "Keine Pods – übersprungen"
           fi
 
       - name: App-Store-Connect-Schlüssel ablegen
