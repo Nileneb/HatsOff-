@@ -40,7 +40,7 @@ Daten fließen nur an **Google (AdMob, nur in der Version mit Werbung; Google Pl
 | Daten | Werbe-ID (Android: AAID; iOS: IDFA nur nach ATT-Erlaubnis, sonst IDFV), IP-Adresse (daraus ungefährer Standort), Geräte- und App-Informationen (Modell, Betriebssystem, Sprache, App-Version), Interaktionen mit Anzeigen, Diagnose-/Absturzdaten des SDK |
 | Zweck | Ausspielen und Messen von Werbung, Betrugsprävention, Frequenzbegrenzung; mit Einwilligung personalisierte Werbung |
 | Rechtsgrundlage | Einwilligung: Art. 6 Abs. 1 lit. a DSGVO und § 25 Abs. 1 TDDDG (Zugriff auf Werbe-ID). Ohne Einwilligung nur nicht-personalisierte Werbung (UMP-Einstellung) |
-| Einwilligung | Google UMP-Dialog beim ersten Start (EU/EWR/UK/CH); widerrufbar über „Datenschutz-Optionen“ (**TODO im Spiel: Button im Menü ergänzen, `ConsentForm.ShowPrivacyOptionsForm`**) |
+| Einwilligung | Google UMP-Dialog beim ersten Start (EU/EWR/UK/CH); widerrufbar über „Datenschutz-Optionen“ (Button „Werbe-Optionen“ unten rechts im HUD, erscheint nur wenn UMP ihn verlangt – `GameHud`) |
 | Drittland | USA – Google LLC ist unter dem EU-US Data Privacy Framework zertifiziert; zusätzlich Standardvertragsklauseln |
 | Speicherdauer | nach Googles Richtlinien (Werbe-Cookies/IDs bis zu 13 Monate bzw. bis zum Zurücksetzen der Werbe-ID) |
 | iOS zusätzlich | App-Tracking-Transparency-Abfrage (ATT) vor Nutzung der IDFA; SKAdNetwork-IDs für Attribution (**noch nicht umgesetzt – erst mit dem iOS-Release mit Werbung**) |
@@ -99,8 +99,8 @@ Neu aufzunehmen (die bestehende Erklärung betrifft die Web-App):
 - Mit Werbung (später): *Kennungen → Geräte-ID* (Tracking: ja, nach ATT), *Standort → Ungefährer Standort* (Werbung), *Nutzungsdaten → Produktinteraktion, Werbedaten* (Werbung, Analyse), *Diagnose → Absturzdaten, Leistungsdaten*.
 
 ## 6. Offene Punkte im Code (vor dem Release mit Werbung)
-- [ ] „Datenschutz-Optionen“-Button im Menü (UMP `ShowPrivacyOptionsForm`) – Pflicht, wenn UMP-Einwilligung eingeholt wird
-- [ ] Link zur Datenschutzerklärung im Spielmenü
+- [x] „Werbe-Optionen“-Button im HUD (UMP `ShowPrivacyOptionsForm`), sichtbar wenn `PrivacyOptionsRequired`
+- [x] Button „Datenschutz“ im HUD → https://app.linn.games/datenschutz (beim Platzieren, Bereit, Game Over)
 - [ ] iOS: ATT-Dialog + `NSUserTrackingUsageDescription` + SKAdNetwork-Liste von Google
 - [ ] Entscheidung Unity Engine Diagnostics / HW-Statistik (2.6)
-- [ ] ARCore-Hinweis zusätzlich in der App (z. B. Infoseite/Credits) – laut ARCore-Bedingungen „prominent“
+- [x] ARCore-Hinweis in der App: Zeile beim Platzieren „Nutzt Google Play-Dienste für AR (ARCore) – Datenschutz: Google“ (Tippen → policies.google.com/privacy)

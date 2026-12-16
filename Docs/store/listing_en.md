@@ -27,4 +27,6 @@ Note: Requires an ARCore-supported device (Google Play Services for AR) with Dep
 
 Beta: this version is ad-free. We'd love your feedback!
 
+**Contact e-mail:** info@linn.games  ·  **Website:** https://app.linn.games  ·  **Privacy policy:** https://app.linn.games/datenschutz
+
 **Graphics (Docs/store/):** `icon_512.png`, `feature_1024x500.png`, `screenshot_en_1.png` … `screenshot_en_5.png`

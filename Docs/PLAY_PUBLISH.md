@@ -27,7 +27,7 @@ Private Entwicklerkonten brauchen vor der Produktion **mindestens 12 Tester, die
 
 | Abschnitt | Antwort |
 |---|---|
-| **Datenschutzerklärung** | URL der erweiterten DSGVO-Seite auf app.linn.games (Vorlage: `Docs/DATENSCHUTZ_HUTAB.md`) |
+| **Datenschutzerklärung** | `https://app.linn.games/datenschutz` – muss **vorher online und um Hut ab! erweitert** sein (Vorlage: `Docs/DATENSCHUTZ_HUTAB.md`); ohne sie lässt sich „App-Inhalte“ nicht abschließen. In der App verlinkt der Button „Datenschutz“ dieselbe URL (`GameHud.PrivacyUrl`) |
 | **App-Zugriff** | Alle Funktionen ohne besondere Zugangsdaten verfügbar |
 | **Anzeigen** | **Ja, enthält Werbung** (Release mit AdMob geplant; Beta-Builds zeigen keine, die Angabe gilt aber für die App) |
 | **Inhaltseinstufung** | Fragebogen-Kategorie *Spiel*. Gewalt: **ja, Cartoon/Fantasy-Gewalt** gegen Fantasie-Figuren, **kein Blut**, keine realistische Gewalt gegen Menschen. Sex/Drogen/Glücksspiel/Sprache: nein. Nutzerinteraktion/Teilen von Daten: nein. Ergebnis voraussichtlich USK 6 / PEGI 7 |

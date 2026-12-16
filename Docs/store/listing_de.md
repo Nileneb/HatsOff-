@@ -29,8 +29,8 @@ Beta: Diese Version ist werbefrei. Wir freuen uns über jedes Feedback!
 
 **Kategorie:** Spiele → Action (alternativ: Strategie)
 **Tags:** Augmented Reality, Tower Defense, Action, Gelegenheitsspiel
-**Kontakt-E-Mail:** (deine Support-Adresse)
-**Website:** https://app.linn.games  ·  **Datenschutz:** (URL der erweiterten DSGVO-Seite)
+**Kontakt-E-Mail:** info@linn.games
+**Website:** https://app.linn.games  ·  **Datenschutz:** https://app.linn.games/datenschutz
 
 **Grafiken (Docs/store/):**
 - App-Symbol: `icon_512.png`

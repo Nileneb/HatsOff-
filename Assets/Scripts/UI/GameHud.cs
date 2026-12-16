@@ -24,7 +24,12 @@ namespace FunArKiller.UI
         TextMeshProUGUI m_Wave, m_Score, m_Hp, m_Prompt, m_GameOverText, m_Debug, m_Grenades;
         Image m_ReadyBar;
         GameObject m_TopBar, m_GameOverPanel, m_ReadyBarRoot;
-        Button m_ReviveButton, m_ReplaceButton, m_BgButton;
+        Button m_ReviveButton, m_ReplaceButton, m_BgButton, m_PrivacyButton, m_PrivacyOptionsButton, m_ArCoreNotice;
+        FunArKiller.Ads.AdsManager m_Ads;
+
+        /// <summary>Datenschutzerklärung (Play-Richtlinie: Link im Store UND in der App).</summary>
+        public const string PrivacyUrl = "https://app.linn.games/datenschutz";
+        const string k_GooglePrivacyUrl = "https://policies.google.com/privacy";
         RectTransform m_CanvasRect;
 
         static readonly Color k_Panel = new(0.05f, 0.05f, 0.1f, 0.75f);
@@ -98,6 +103,15 @@ namespace FunArKiller.UI
             m_ReadyBarRoot.SetActive(s == GameManager.State.Ready);
             m_ReplaceButton.gameObject.SetActive(s == GameManager.State.Ready);
             m_BgButton.gameObject.SetActive(s != GameManager.State.Placing && !Promo.Capture);
+
+            // Datenschutz nur außerhalb des Spielgeschehens (Platzieren, Bereit, Game Over)
+            var calm = s == GameManager.State.Placing || s == GameManager.State.Ready || s == GameManager.State.GameOver;
+            m_PrivacyButton.gameObject.SetActive(calm && !Promo.Capture);
+            if (m_Ads == null)
+                m_Ads = FindAnyObjectByType<FunArKiller.Ads.AdsManager>();
+            m_PrivacyOptionsButton.gameObject.SetActive(calm && !Promo.Capture && m_Ads != null && m_Ads.PrivacyOptionsRequired);
+            if (m_ArCoreNotice != null)
+                m_ArCoreNotice.gameObject.SetActive(s == GameManager.State.Placing && !Promo.Capture);
 
             m_Wave.text = $"Welle {game.Wave}";
             m_Score.text = $"{game.Score}";
@@ -195,6 +209,23 @@ namespace FunArKiller.UI
             }, k_Panel);
             m_ReplaceButton = MakeButton("Neu platzieren", safe, new Vector2(0.5f, 0.06f), new Vector2(460, 110), game.Replace, k_Panel);
 
+            // Datenschutz unten rechts (gegenüber "Hintergrund"), Optionen (UMP) darüber – nur im Release mit Werbung nötig
+            m_PrivacyButton = MakeButton("Datenschutz", safe, new Vector2(0.86f, 0.06f), new Vector2(250, 90), () => Application.OpenURL(PrivacyUrl), k_Panel);
+            SetLabelSize(m_PrivacyButton, 36);
+            m_PrivacyOptionsButton = MakeButton("Werbe-Optionen", safe, new Vector2(0.86f, 0.115f), new Vector2(250, 80), () =>
+            {
+                if (m_Ads != null)
+                    m_Ads.ShowPrivacyOptions();
+            }, k_Panel);
+            SetLabelSize(m_PrivacyOptionsButton, 32);
+#if UNITY_ANDROID
+            // Pflichthinweis laut ARCore-Nutzungsbedingungen
+            m_ArCoreNotice = MakeButton("Nutzt Google Play-Dienste für AR (ARCore) – Datenschutz: Google", safe, new Vector2(0.5f, 0.15f), new Vector2(1000, 60),
+                () => Application.OpenURL(k_GooglePrivacyUrl), new Color(0, 0, 0, 0));
+            SetLabelSize(m_ArCoreNotice, 28);
+            m_ArCoreNotice.GetComponentInChildren<TextMeshProUGUI>().color = new Color(0.85f, 0.85f, 0.85f, 0.9f);
+#endif
+
             // GameOver-Panel
             var go = MakeRect("GameOver", safe);
             go.anchorMin = new Vector2(0.08f, 0.25f); go.anchorMax = new Vector2(0.92f, 0.75f);
@@ -256,6 +287,8 @@ namespace FunArKiller.UI
             t.text = label;
             return btn;
         }
+
+        static void SetLabelSize(Button b, float size) => b.GetComponentInChildren<TextMeshProUGUI>().fontSize = size;
 
         static Sprite s_White;
         static Sprite WhiteSprite()
